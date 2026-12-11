@@ -10,6 +10,8 @@
   uv run python scripts/live_signal.py --sync-only     # 仅更新行情(夜间补齐当日K线, 不出信号)
   uv run python scripts/live_signal.py --set-bark      # 设置Bark推送(交互式输入)
      或: BARK_KEY=xxx uv run python scripts/live_signal.py --set-bark
+  uv run python scripts/live_signal.py --pause-bark    # 暂停Bark推送(保留Key配置)
+     uv run python scripts/live_signal.py --resume-bark # 恢复Bark推送
 
 推荐工作流:
   每个交易日 14:50 后运行 → 若为调仓日且有换仓信号 → 15:00 收盘前执行
@@ -60,7 +62,14 @@ sys.path.insert(0, str(Path(__file__).parent))
 import qixing_v4 as v4  # noqa: E402
 import qixing_v5 as v5  # noqa: E402
 import ticket as ticket_engine  # noqa: E402
-from notify import load_config, push_bark, save_config, set_bark_key, test_push  # noqa: E402
+from notify import (  # noqa: E402
+    load_config,
+    push_bark,
+    save_config,
+    set_bark_enabled,
+    set_bark_key,
+    test_push,
+)
 from risk_overrides import ACTION_EMERGENCY, RiskDecision  # noqa: E402
 from risk_overrides import assess as risk_assess  # noqa: E402
 from run_qixing_v3 import (  # noqa: E402
@@ -2151,6 +2160,12 @@ def main() -> None:
         action="store_true",
         help="设置 Bark 设备 Key (从 stdin 或 BARK_KEY 环境变量读取)",
     )
+    parser.add_argument(
+        "--pause-bark", action="store_true", help="暂停 Bark 推送 (保留 Key 配置, 随时可恢复)"
+    )
+    parser.add_argument(
+        "--resume-bark", action="store_true", help="恢复 Bark 推送"
+    )
     parser.add_argument("--notify-test", action="store_true", help="发送一条测试推送")
     parser.add_argument(
         "--bootstrap", action="store_true", help="全量拉取历史数据 (服务器首次部署)"
@@ -2192,6 +2207,13 @@ def main() -> None:
         set_bark_key(key)
         print("  ✓ Bark Key 已保存")
         print("    下一步: uv run python scripts/live_signal.py --notify-test 验证能否收到")
+    elif args.pause_bark:
+        set_bark_enabled(False)
+        print("  ⏸️  Bark 推送已暂停 (Key 配置保留, 不删除)")
+        print("    恢复方法: uv run python scripts/live_signal.py --resume-bark")
+    elif args.resume_bark:
+        set_bark_enabled(True)
+        print("  ✓ Bark 推送已恢复")
     elif args.notify_test:
         test_push()
     elif args.paper_mode:

@@ -7,6 +7,10 @@ Bark 是 iOS 上的开源推送 App:
      或: `BARK_KEY=xxx uv run python scripts/live_signal.py --set-bark`
 
 支持环境变量 BARK_KEY 覆盖配置文件.
+
+推送开关: data/live/config.json 中 "bark_enabled" (缺省 true).
+  uv run python scripts/live_signal.py --pause-bark   # 暂停推送 (保留 Key)
+  uv run python scripts/live_signal.py --resume-bark  # 恢复推送
 """
 
 from __future__ import annotations
@@ -29,6 +33,9 @@ FAILURE_LOG = LIVE_DIR / "notify_failures.log"
 BARK_API = "https://api.day.app"
 DEFAULT_SOUND = "minuet"
 DEFAULT_GROUP = "七星V3"
+
+# Bark 暂停开关的配置文件键: data/live/config.json 中 "bark_enabled": false
+BARK_ENABLED_KEY = "bark_enabled"
 
 
 def load_config() -> dict[str, Any]:
@@ -100,6 +107,21 @@ def set_bark_key(key: str) -> None:
     save_config(cfg)
 
 
+def is_bark_enabled() -> bool:
+    """Bark 推送是否开启 (配置项 bark_enabled, 缺省 True).
+
+    暂停开关只影响推送动作本身; Key 配置、失败日志、测试推送共用同一开关.
+    """
+    value = load_config().get(BARK_ENABLED_KEY, True)
+    return bool(value)
+
+
+def set_bark_enabled(enabled: bool) -> None:
+    cfg = load_config()
+    cfg[BARK_ENABLED_KEY] = bool(enabled)
+    save_config(cfg)
+
+
 def _record_failure(title: str, error: Exception) -> None:
     """推送最终失败后落盘一行 (时间戳+标题+错误摘要), 供 health_check 巡检.
 
@@ -136,6 +158,11 @@ def push_bark(
     Returns:
         是否推送成功
     """
+    if not is_bark_enabled():
+        print("  ⏸️  Bark 推送已暂停 (bark_enabled=false), 跳过推送")
+        print("     恢复方法: uv run python scripts/live_signal.py --resume-bark")
+        return False
+
     key = get_bark_key()
     if not key:
         print("  ⚠️  未配置 Bark Key, 跳过推送")
@@ -210,4 +237,6 @@ def test_push() -> bool:
     )
     if ok:
         print("  ✓ 推送成功, 请查看 iPhone 通知")
+    elif not is_bark_enabled():
+        print("  ⏸️  Bark 推送处于暂停状态, 未实际发送 (--resume-bark 恢复)")
     return ok

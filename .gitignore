@@ -79,6 +79,11 @@ data/stock_cache/
 !data/etf_5min/
 !data/etf_5min/*.parquet
 
+# 由 5 分钟行情聚合出的日线+14:50 bar (多周期动量研究底座, 约 1.4MB)
+!data/etf_5min_daily/
+!data/etf_5min_daily/*.parquet
+!data/etf_5min_daily/summary.json
+
 # ---------------------------------------------------------------------------
 # Artifacts & reports — generated, not committed
 # ---------------------------------------------------------------------------

@@ -145,3 +145,60 @@ def test_push_bark_logs_failure_after_retries_exhausted(monkeypatch, tmp_path):
     assert "URLError" in lines[0]
     assert "testkey123" not in lines[0]  # 失败记录不得含 Bark key
     assert "api.day.app" not in lines[0]  # 不得含完整 URL
+
+
+# --------------------------------------------------------------------------- #
+# 推送开关 (bark_enabled) — 暂停/恢复
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.unit
+def test_bark_enabled_defaults_to_true_when_missing(monkeypatch, tmp_path):
+    monkeypatch.delenv("BARK_KEY", raising=False)
+    monkeypatch.setattr(notify, "LIVE_DIR", tmp_path / "live")
+    monkeypatch.setattr(notify, "CONFIG_FILE", tmp_path / "live" / "config.json")
+
+    assert notify.is_bark_enabled() is True
+
+
+@pytest.mark.unit
+def test_set_bark_enabled_round_trips_through_config_file(monkeypatch, tmp_path):
+    monkeypatch.delenv("BARK_KEY", raising=False)
+    live_dir = tmp_path / "live"
+    monkeypatch.setattr(notify, "LIVE_DIR", live_dir)
+    monkeypatch.setattr(notify, "CONFIG_FILE", live_dir / "config.json")
+
+    notify.set_bark_enabled(False)
+    assert notify.is_bark_enabled() is False
+    cfg = json.loads((live_dir / "config.json").read_text(encoding="utf-8"))
+    assert cfg["bark_enabled"] is False
+
+    notify.set_bark_enabled(True)
+    assert notify.is_bark_enabled() is True
+
+
+@pytest.mark.unit
+def test_push_bark_skips_network_when_paused(monkeypatch, tmp_path):
+    _isolate_notify(monkeypatch, tmp_path)
+    calls: list[object] = []
+
+    def fake_urlopen(req, timeout):
+        calls.append(timeout)
+        raise AssertionError("暂停时不应发起请求")
+
+    monkeypatch.setattr(notify.urllib.request, "urlopen", fake_urlopen)
+    notify.set_bark_enabled(False)
+
+    assert notify.push_bark("调仓指令", "正文") is False
+    assert calls == []
+
+
+@pytest.mark.unit
+def test_test_push_reflects_paused_state(monkeypatch, tmp_path):
+    _isolate_notify(monkeypatch, tmp_path)
+    notify.set_bark_enabled(False)
+    monkeypatch.setattr(
+        notify.urllib.request, "urlopen", lambda req, timeout: _FakeResp({"code": 200})
+    )
+
+    assert notify.test_push() is False  # 暂停 → 未实际推送
